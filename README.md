@@ -9,7 +9,7 @@ tree, plus opaque payload keys (`text`, `then`/`else`, …) the engine never rea
 - **group** — `{"combinator": "and" | "or" | "not", "rules": [ ...nodes... ]}`
 
 ```python
-from rules import evaluate, load_dir, validate, RuleSet
+from hyperrules import evaluate, load_dir, validate, RuleSet
 
 tree = {"combinator": "and", "rules": [
     {"field": "doc_category", "operator": "in", "value": ["release_note", "catalog"]},
@@ -32,7 +32,7 @@ field vocabulary once, and `Schema.to_dict()` is the exact JSON the
 field-type → operators map, so hosts don't re-derive it.
 
 ```python
-from rules import Field, Schema
+from hyperrules import Field, Schema
 
 schema = Schema([
     Field("doc_category", "Document category", "multi_enum", options=["release_note", "catalog"]),
