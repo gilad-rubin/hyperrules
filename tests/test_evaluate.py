@@ -30,7 +30,7 @@ def test_leaf_is_boolean_coerces_truthiness():
 
 
 def test_and_group_requires_all_children():
-    tree = {"combinator": "and", "rules": [
+    tree = {"combinator": "and", "conditions": [
         {"field": "doc_category", "operator": "in", "value": ["release_note"]},
         {"field": "document_team", "operator": "=", "value": "support"},
     ]}
@@ -39,7 +39,7 @@ def test_and_group_requires_all_children():
 
 
 def test_or_group_requires_any_child():
-    tree = {"combinator": "or", "rules": [
+    tree = {"combinator": "or", "conditions": [
         {"field": "document_team", "operator": "=", "value": "support"},
         {"field": "vision_page_presence", "operator": "is", "value": True},
     ]}
@@ -48,7 +48,7 @@ def test_or_group_requires_any_child():
 
 
 def test_not_group_negates_children():
-    tree = {"combinator": "not", "rules": [
+    tree = {"combinator": "not", "conditions": [
         {"field": "document_team", "operator": "=", "value": "support"},
     ]}
     assert evaluate(tree, {"document_team": "billing"}) is True
@@ -57,9 +57,9 @@ def test_not_group_negates_children():
 
 def test_nested_groups_compose_a_release_note_shape():
     # tag in [release_note, catalog] AND (team = support OR has-diagram)
-    tree = {"combinator": "and", "rules": [
+    tree = {"combinator": "and", "conditions": [
         {"field": "doc_category", "operator": "in", "value": ["release_note", "catalog"]},
-        {"combinator": "or", "rules": [
+        {"combinator": "or", "conditions": [
             {"field": "document_team", "operator": "=", "value": "support"},
             {"field": "vision_page_presence", "operator": "is", "value": True},
         ]},
@@ -75,7 +75,7 @@ def test_nested_groups_compose_a_release_note_shape():
 
 
 def test_empty_group_is_true():
-    assert evaluate({"combinator": "and", "rules": []}, {}) is True
+    assert evaluate({"combinator": "and", "conditions": []}, {}) is True
 
 
 def test_comparison_operators_and_none_safety():
