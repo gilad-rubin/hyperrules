@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from hyperrules import RuleSet, load_dir
+from hyperrules import Rule, RuleSet, field, load_dir, save_rule
 
 
 def _write(path: Path, obj: dict) -> None:
@@ -99,3 +99,70 @@ def test_a_file_given_as_the_rules_folder_is_refused(tmp_path: Path) -> None:
     _write(tmp_path / "rule.json", {"when": ALWAYS})
     with pytest.raises(NotADirectoryError):
         load_dir(tmp_path / "rule.json")
+
+
+TEAM = field.select(["support", "billing"], name="team")
+SUPPORT = Rule(when=TEAM.eq("support"), then="SUPPORT", name="support")
+
+
+def test_rule_objects_and_dicts_are_read_alike() -> None:
+    rules = RuleSet([SUPPORT, {"when": TEAM.eq("billing").to_dict(), "then": "BILLING", "name": "billing"}])
+    assert rules.first({"team": "support"}) == SUPPORT.to_dict()
+    assert rules.first({"team": "billing"})["name"] == "billing"
+    assert rules.first({"team": "legal"}) is None
+    assert RuleSet([SUPPORT, SUPPORT]).concat({"team": "support"}, key="then") == "SUPPORT\n\nSUPPORT"
+
+
+def test_a_rule_object_is_read_under_a_custom_when_key() -> None:
+    rules = RuleSet([SUPPORT], when_key="if")
+    assert rules.first({"team": "support"}) == {"if": SUPPORT.when.to_dict(), "then": "SUPPORT", "name": "support"}
+    assert rules.first({"team": "billing"}) is None
+
+
+def test_a_rule_object_of_another_library_is_read_by_its_shape() -> None:
+    class OtherRule:
+        when = SUPPORT.when
+        then = "SUPPORT"
+
+        def to_dict(self) -> dict:
+            return {"when": self.when.to_dict(), "then": self.then}
+
+    assert RuleSet([OtherRule()]).concat({"team": "support"}, key="then") == "SUPPORT"
+
+
+@pytest.mark.parametrize("rule", [3, "rule", None, SUPPORT.when])
+def test_what_is_no_rule_is_refused_by_its_place(rule) -> None:
+    with pytest.raises(TypeError, match=r"rules\[1\]"):
+        RuleSet([SUPPORT, rule])
+
+
+def test_a_rule_object_without_a_condition_is_refused() -> None:
+    with pytest.raises(TypeError):
+        RuleSet([Rule(when=None, then="X")])
+
+
+def test_a_folder_holds_json_and_markdown_rules_in_filename_order(tmp_path: Path) -> None:
+    save_rule(Rule(when=TEAM.is_in(["support"]), then="B"), tmp_path / "b.md")
+    _write(tmp_path / "a.json", {"when": ALWAYS, "then": "A"})
+    _write(tmp_path / "c.json", {"when": ALWAYS, "then": "C"})
+    (tmp_path / "notes.txt").write_text("not a rule", encoding="utf-8")
+    rules = RuleSet.load_dir(tmp_path)
+    assert rules.concat({"team": "support"}, key="then", sep="") == "ABC"
+    assert rules.concat({"team": "billing"}, key="then", sep="") == "AC"
+    assert rules.first({"team": "support"}) == {"when": ALWAYS, "then": "A"}
+    assert all(isinstance(rule, dict) for rule in load_dir(tmp_path))
+
+
+def test_a_markdown_rule_is_read_under_a_custom_when_key(tmp_path: Path) -> None:
+    save_rule(SUPPORT, tmp_path / "support.md")
+    rules = RuleSet.load_dir(tmp_path, when_key="if")
+    assert rules.concat({"team": "support"}, key="then") == "SUPPORT"
+    assert rules.concat({"team": "billing"}, key="then") == ""
+
+
+@pytest.mark.parametrize("text", ["# Notes\n", "---\nwen: {}\n---\nX\n", "---\nwhen: {}\nX\n", "---\nwhen: {field: team}\n---\nX\n"])
+def test_a_markdown_file_that_is_no_rule_is_refused_by_name(tmp_path: Path, text: str) -> None:
+    _write(tmp_path / "a.json", {"when": ALWAYS, "then": "A"})
+    (tmp_path / "broken.md").write_text(text, encoding="utf-8")
+    with pytest.raises(ValueError, match=r"broken\.md"):
+        load_dir(tmp_path)

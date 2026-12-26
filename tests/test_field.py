@@ -1,6 +1,6 @@
 import pytest
 
-from hyperrules import Leaf, field
+from hyperrules import FieldSpec, Leaf, field
 
 
 def test_select_creates_field_spec():
@@ -148,3 +148,57 @@ def test_to_dict_omits_none_fields():
 def test_description_carried():
     spec = field.bool(name="diag", description="Has diagram page")
     assert spec.description == "Has diagram page"
+
+
+BUILDERS = {
+    "=": lambda spec: spec.eq(1),
+    "!=": lambda spec: spec.neq(1),
+    "in": lambda spec: spec.is_in([1]),
+    "not_in": lambda spec: spec.not_in([1]),
+    "is": lambda spec: spec.is_true(),
+    ">": lambda spec: spec.gt(1),
+    "<": lambda spec: spec.lt(1),
+    "contains": lambda spec: spec.contains(1),
+}
+OFFERED = {
+    "select": {"=", "!=", "in", "not_in"},
+    "multi_select": {"in", "not_in"},
+    "bool": {"is"},
+    "multi_bool": {"in"},
+    "int": {">", "<", "=", "!="},
+    "multi_int": {"in", "contains"},
+    "float": {">", "<", "=", "!="},
+    "multi_float": {"in", "contains"},
+    "text": {"=", "contains"},
+    "multi_text": {"in", "contains"},
+}
+
+
+def _spec(type_name):
+    options = [[1, 2]] if type_name in ("select", "multi_select") else []
+    return getattr(field, type_name)(*options, name="x")
+
+
+@pytest.mark.parametrize("operator", BUILDERS)
+@pytest.mark.parametrize("type_name", OFFERED)
+def test_a_builder_refuses_an_operator_its_field_type_does_not_offer(type_name, operator):
+    spec = _spec(type_name)
+    if operator in OFFERED[type_name]:
+        assert BUILDERS[operator](spec).operator == operator
+    else:
+        with pytest.raises(ValueError, match=f"'x'.*{type_name}"):
+            BUILDERS[operator](spec)
+
+
+def test_is_false_is_refused_like_is_true():
+    with pytest.raises(ValueError, match="'is'"):
+        field.text(name="x").is_false()
+
+
+def test_a_reference_does_not_get_past_the_operator_check():
+    with pytest.raises(ValueError, match="'>'"):
+        field.text(name="x").gt(field.text(name="user.x"))
+
+
+def test_a_spec_that_declares_no_operators_stays_unrestricted():
+    assert FieldSpec(type="date", name="published").gt("2026-01-01") == Leaf("published", ">", "2026-01-01")

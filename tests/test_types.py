@@ -128,6 +128,35 @@ def test_group_from_dict_refuses_conditions_that_are_no_list(conditions):
         Group.from_dict({"combinator": "and", "conditions": conditions})
 
 
+@pytest.mark.parametrize("key", ["field", "operator", "value"])
+def test_leaf_from_dict_names_a_missing_key(key):
+    data = {"field": "team", "operator": "=", "value": "support"}
+    del data[key]
+    with pytest.raises(ValueError, match=f"missing.*'{key}'"):
+        Leaf.from_dict(data)
+    with pytest.raises(ValueError, match=f"missing.*'{key}'"):
+        Group.from_dict({"combinator": "and", "conditions": [data]})
+
+
+def test_group_from_dict_names_a_missing_combinator():
+    with pytest.raises(ValueError, match="missing.*'combinator'"):
+        Group.from_dict({"conditions": []})
+
+
+@pytest.mark.parametrize("key", ["when", "then"])
+def test_rule_from_dict_names_a_missing_key(key):
+    data = {"when": {"field": "team", "operator": "=", "value": "support"}, "then": "x"}
+    del data[key]
+    with pytest.raises(ValueError, match=f"missing.*'{key}'"):
+        Rule.from_dict(data)
+
+
+@pytest.mark.parametrize("node", [3, None, "team", ["team"]])
+def test_a_condition_that_is_no_dict_is_refused(node):
+    with pytest.raises(TypeError, match="must be a dict"):
+        Rule.from_dict({"when": node, "then": "x"})
+
+
 def test_frozen_types_are_hashable():
     leaf = Leaf("a", "=", 1)
     group = And(leaf)
