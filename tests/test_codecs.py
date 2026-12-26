@@ -70,13 +70,27 @@ def test_a_payload_that_is_no_text_is_refused_before_anything_is_written(tmp_pat
     assert path.read_text(encoding="utf-8") == "before"
 
 
-@pytest.mark.parametrize("payload", ["text\n", "    indented", "a\r\nb"])
-def test_a_text_payload_the_file_cannot_keep_is_refused(tmp_path, payload):
-    with pytest.raises(ValueError, match=r"rule\.md"):
-        save_rule(Rule(when=And(), then=payload), tmp_path / "rule.md")
+@pytest.mark.parametrize(
+    ("payload", "loaded"),
+    [
+        ("text\n", "text"),
+        ("\n# Title\n\nBody.\n", "# Title\n\nBody."),
+        ("a\r\nb\rc", "a\nb\nc"),
+        ("\r\n \t\n    indented\n  \n", "    indented"),
+        (" \n", ""),
+    ],
+)
+def test_a_text_payload_is_saved_without_the_blank_lines_around_it(tmp_path, payload, loaded):
+    rule = _reload(tmp_path, Rule(when=And(), then=payload, name="x"))
+    assert rule.then == loaded
+    assert _reload(tmp_path, rule) == rule
 
 
-@pytest.mark.parametrize("payload", ["", "one line", "first\n\n  second\n---\nthird", "when: {}", "café — ✓"])
+def test_a_body_written_by_hand_keeps_its_first_lines_indentation(tmp_path):
+    assert _load(tmp_path, "when: {}\n", "\n    code\n\ntext  \n").then == "    code\n\ntext"
+
+
+@pytest.mark.parametrize("payload", ["", "one line", "    indented\nnot", "first\n\n  second\n---\nthird", "when: {}", "café — ✓"])
 def test_a_text_payload_is_kept_as_it_is(tmp_path, payload):
     assert _reload(tmp_path, Rule(when=And(), then=payload)).then == payload
 
