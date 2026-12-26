@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from hyperrules import RuleSet, load_dir
 
 
@@ -47,11 +49,53 @@ def test_first_returns_first_match_or_none(tmp_path: Path) -> None:
     assert rules.first({"selected_team": "support"}) is None
 
 
-def test_rule_without_when_always_matches(tmp_path: Path) -> None:
-    _write(tmp_path / "always.json", {"name": "always", "text": "ALWAYS"})
-    rules = RuleSet.load_dir(tmp_path)
-    assert rules.concat({}, key="text") == "ALWAYS"
+ALWAYS = {"combinator": "and", "conditions": []}
 
 
-def test_load_dir_missing_dir_returns_empty(tmp_path: Path) -> None:
-    assert load_dir(tmp_path / "does-not-exist") == []
+def test_a_rule_that_always_applies_says_so(tmp_path: Path) -> None:
+    _write(tmp_path / "always.json", {"name": "always", "when": ALWAYS, "text": "ALWAYS"})
+    assert RuleSet.load_dir(tmp_path).concat({}, key="text") == "ALWAYS"
+
+
+@pytest.mark.parametrize("rule", [{"text": "X"}, {"wen": _leaf("team", "=", "billing"), "text": "X"}, {"when": None, "text": "X"}])
+def test_a_rule_without_its_condition_is_refused_by_name(tmp_path: Path, rule: dict) -> None:
+    _write(tmp_path / "a.json", {"when": ALWAYS, "text": "A"})
+    _write(tmp_path / "broken.json", rule)
+    with pytest.raises(ValueError, match=r"broken\.json.*'when'"):
+        load_dir(tmp_path)
+    with pytest.raises(ValueError, match=r"broken\.json.*'when'"):
+        RuleSet.load_dir(tmp_path)
+    with pytest.raises(ValueError, match=r"rules\[1\].*'when'"):
+        RuleSet([{"when": ALWAYS}, rule])
+
+
+def test_a_mistyped_when_key_is_refused(tmp_path: Path) -> None:
+    _write(tmp_path / "rule.json", {"when": ALWAYS, "text": "X"})
+    with pytest.raises(ValueError, match="'wen'"):
+        RuleSet.load_dir(tmp_path, when_key="wen")
+
+
+def test_a_custom_when_key_is_read(tmp_path: Path) -> None:
+    _write(tmp_path / "rule.json", {"if": _leaf("team", "=", "billing"), "text": "X"})
+    rules = RuleSet.load_dir(tmp_path, when_key="if")
+    assert rules.concat({"team": "billing"}, key="text") == "X"
+    assert rules.concat({"team": "support"}, key="text") == ""
+
+
+def test_a_rule_file_that_is_no_object_is_refused(tmp_path: Path) -> None:
+    (tmp_path / "list.json").write_text(json.dumps([{"when": ALWAYS}]), encoding="utf-8")
+    with pytest.raises(TypeError, match=r"list\.json"):
+        load_dir(tmp_path)
+
+
+def test_a_missing_rules_folder_is_refused_and_an_empty_one_holds_no_rules(tmp_path: Path) -> None:
+    for load in (load_dir, RuleSet.load_dir):
+        with pytest.raises(FileNotFoundError, match="does-not-exist"):
+            load(tmp_path / "does-not-exist")
+    assert load_dir(tmp_path) == []
+
+
+def test_a_file_given_as_the_rules_folder_is_refused(tmp_path: Path) -> None:
+    _write(tmp_path / "rule.json", {"when": ALWAYS})
+    with pytest.raises(NotADirectoryError):
+        load_dir(tmp_path / "rule.json")

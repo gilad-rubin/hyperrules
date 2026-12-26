@@ -267,6 +267,51 @@ def test_a_field_spec_inside_a_list_of_values_is_a_reference_to_it():
     assert region.not_in(["Global", user_region]).value == ["Global", {"ref": "user.region"}]
 
 
+REF = ref("user.region")
+
+
+@pytest.mark.parametrize("reference", [REF, user_region], ids=["ref", "field spec"])
+@pytest.mark.parametrize(
+    ("build", "value"),
+    [
+        (region.eq, REF),
+        (region.neq, REF),
+        (region.is_in, REF),
+        (region.not_in, REF),
+        (pages.gt, REF),
+        (pages.lt, REF),
+        (teams.contains, REF),
+    ],
+)
+def test_every_builder_keeps_a_reference_whole(build, value, reference):
+    assert build(reference).value == value
+
+
+@pytest.mark.parametrize("build", [teams.eq, teams.neq, teams.is_in, teams.not_in, teams.contains])
+def test_every_builder_refers_to_a_field_spec_inside_a_list(build):
+    assert build(["support", user_team]).value == ["support", ref("user.team")]
+
+
+def test_an_exclusion_by_reference_excludes_the_referred_value():
+    blocked = region.not_in(ref("user.blocked"))
+    assert not matches(blocked, {**doc(region="North"), "user": {"blocked": "North"}})
+    assert not matches(blocked, {**doc(region="North"), "user": {"blocked": ["South", "North"]}})
+    assert not matches(blocked, {**doc(region="North"), "user": {}})
+    assert matches(blocked, {**doc(region="North"), "user": {"blocked": "South"}})
+
+
+@pytest.mark.parametrize("build", [region.is_in, region.not_in])
+@pytest.mark.parametrize("values", ["North", b"North", {"North": 1}, {"reff": "user.region"}, 3, None])
+def test_a_list_operator_refuses_a_value_that_is_no_list_or_reference(build, values):
+    with pytest.raises(TypeError, match="region"):
+        build(values)
+
+
+@pytest.mark.parametrize("values", [("North",), {"North"}, (name for name in ["North"])])
+def test_a_list_operator_takes_any_other_iterable_as_a_list(values):
+    assert region.is_in(values).value == ["North"]
+
+
 @pytest.mark.parametrize(
     ("condition", "problems"),
     [

@@ -14,4 +14,7 @@ build-backend = "hatchling.build"
 packages = ["hyperrules"]
 
 [dependency-groups]
-dev = ["pytest>=8.0", "pyyaml>=6.0"]  # the rule-file codecs (load_rule, save_rule) and their tests read YAML
+dev = ["pytest>=8.0", "pyyaml>=6.0", "ruff>=0.17"]  # the rule-file codecs (load_rule, save_rule) and their tests read YAML
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]

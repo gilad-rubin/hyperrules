@@ -122,6 +122,12 @@ def test_group_from_dict_missing_conditions_raises():
         Group.from_dict({"combinator": "and"})
 
 
+@pytest.mark.parametrize("conditions", [{}, "", None])
+def test_group_from_dict_refuses_conditions_that_are_no_list(conditions):
+    with pytest.raises(TypeError, match="must be a list"):
+        Group.from_dict({"combinator": "and", "conditions": conditions})
+
+
 def test_frozen_types_are_hashable():
     leaf = Leaf("a", "=", 1)
     group = And(leaf)

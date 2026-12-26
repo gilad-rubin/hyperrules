@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from hyperrules import And, Group, Leaf, Not, Or, field, matches
+from hyperrules import And, Leaf, Not, Or, field, matches
 
 
 def test_matches_leaf():

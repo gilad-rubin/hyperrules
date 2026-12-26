@@ -49,25 +49,28 @@ def _condition_from_dict(data: dict[str, Any]) -> Leaf | Group:
 
 
 def load_rule(path: str | Path) -> Rule:
-    """Load a Rule from a markdown file with YAML frontmatter."""
+    """Load a Rule from a markdown file with YAML frontmatter.
+
+    Raises: ``ValueError`` when the frontmatter is not closed or has no
+    ``when``; a rule that always applies says so with ``when: {}``.
+    """
     try:
         import yaml
     except ImportError:
         raise ImportError("PyYAML is required for loading rule files: pip install pyyaml")
 
-    text = Path(path).read_text(encoding="utf-8")
-    if not text.startswith("---"):
-        raise ValueError(f"Expected YAML frontmatter in {path}")
+    first, *lines = Path(path).read_text(encoding="utf-8").split("\n")
+    end = next((index for index, line in enumerate(lines) if line.rstrip() == "---"), None)
+    if first.rstrip() != "---" or end is None:
+        raise ValueError(f"Expected YAML frontmatter between two '---' lines in {path}")
 
-    _, front, body = text.split("---", 2)
-    meta = yaml.safe_load(front)
-    when_data = meta.get("when")
-    if when_data is None:
-        when_data = {}
-    condition = _condition_from_dict(when_data)
+    meta = yaml.safe_load("\n".join(lines[:end]))
+    when_data = meta.get("when") if isinstance(meta, dict) else None
+    if not isinstance(when_data, dict):
+        raise ValueError(f"{path}: frontmatter has no 'when' condition; a rule that always applies says so with 'when: {{}}'")
     return Rule(
-        when=condition,
-        then=body.strip(),
+        when=_condition_from_dict(when_data),
+        then="\n".join(lines[end + 1:]).strip(),
         name=meta.get("name", Path(path).stem),
     )
 
