@@ -13,17 +13,49 @@ tree, plus opaque payload keys (`text`, `then`/`else`, …) the engine never rea
 - **leaf** — `{"field": "...", "operator": "...", "value": ...}`
 - **group** — `{"combinator": "and" | "or" | "not", "conditions": [ ...nodes... ]}`
 
+The engine checks a rule's `when` against a **context**, a dict of field values. This example checks one condition,
+then collects the text of every rule that matches:
+
 ```python
-from hyperrules import matches, validate, RuleSet
+from hyperrules import RuleSet, matches
 
 tree = {"combinator": "and", "conditions": [
     {"field": "doc_category", "operator": "in", "value": ["release_note", "catalog"]},
 ]}
-matches(tree, {"doc_category": ["release_note"]})   # -> True
+context = {"doc_category": ["release_note"]}
+print(matches(tree, context))
 
-rules = RuleSet.load_dir("rules")                    # reads *.json and *.md, by file name
-text = rules.concat({"doc_category": ["release_note"]}, key="text")
-rules.first({"doc_category": ["release_note"]})     # the first matching rule, or None
+rules = RuleSet([{"when": tree, "text": "RELEASE"}])
+text = rules.concat(context, key="text")
+print(text)
+print(rules.first({"doc_category": ["invoice"]}))
+```
+
+It prints:
+
+```text
+True
+RELEASE
+None
+```
+
+`concat` joins the `text` of every matching rule, with a blank line between them. `first` returns the first matching
+rule, or `None` when no rule matches, as for the invoice here.
+
+## Loading rules from a folder
+
+`RuleSet.load_dir` reads every `*.json` and `*.md` file in a folder, ordered by file name. This example writes the rule
+above to `rules/release.json` and loads it back:
+
+```python
+import json
+from pathlib import Path
+
+Path("rules").mkdir(exist_ok=True)
+Path("rules/release.json").write_text(json.dumps(rules.rules[0]), encoding="utf-8")
+
+loaded = RuleSet.load_dir("rules")
+loaded.concat(context, key="text")   # -> "RELEASE"
 ```
 
 `RuleSet` takes rule dicts and `Rule` objects (below) alike and hands back dicts. A Markdown rule file or a `Rule`
@@ -33,6 +65,8 @@ without a condition, such as a readme, is refused.
 A missing policy is an error, never an open door: `load_dir` raises when the folder does not exist, and `RuleSet`
 and `load_dir` refuse a rule whose `when` is missing, `None` or misspelled, naming the file or its place. A rule that
 always applies says so with an empty `and` group: `"when": {"combinator": "and", "conditions": []}`.
+
+## Operators and missing values
 
 Operators: `=`, `!=`, `in`, `not_in`, `is`, `>`, `<`, `contains`. Combinators: `and`, `or`, `not`.
 A leaf is false when its field is missing or `None`; a `not` group inverts it, as it inverts any leaf. For access
