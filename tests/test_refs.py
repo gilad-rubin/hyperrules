@@ -19,6 +19,7 @@ region = field.select(REGIONS, name="region")
 source = field.select(SOURCES, name="source")
 pages = field.int(name="pages")
 teams = field.multi_select(["support", "billing"], name="teams")
+tags = field.multi_text(name="tags")
 user_region = field.select(REGIONS, name="user.region")
 user_team = field.select(["support", "billing"], name="user.team")
 user_teams = field.multi_select(["support", "billing"], name="user.teams")
@@ -76,7 +77,7 @@ def test_a_missing_reference_never_satisfies_a_leaf_and_not_inverts_it_as_any_le
 
 def test_a_typed_field_spec_given_as_a_value_is_a_reference_to_it():
     assert region.eq(user_region) == Leaf("region", "=", {"ref": "user.region"})
-    assert teams.contains(user_team) == Leaf("teams", "contains", {"ref": "user.team"})
+    assert tags.contains(user_team) == Leaf("tags", "contains", {"ref": "user.team"})
     assert region.is_in(user_teams).value == {"ref": "user.teams"}
     rule = (region.eq(user_region) | region.eq("Global")).then("include")
     assert matches(rule.when, {**doc(region="Global"), "user": {"region": "South"}})
@@ -280,14 +281,14 @@ REF = ref("user.region")
         (region.not_in, REF),
         (pages.gt, REF),
         (pages.lt, REF),
-        (teams.contains, REF),
+        (tags.contains, REF),
     ],
 )
 def test_every_builder_keeps_a_reference_whole(build, value, reference):
     assert build(reference).value == value
 
 
-@pytest.mark.parametrize("build", [teams.eq, teams.neq, teams.is_in, teams.not_in, teams.contains])
+@pytest.mark.parametrize("build", [region.eq, region.neq, teams.is_in, teams.not_in, tags.contains])
 def test_every_builder_refers_to_a_field_spec_inside_a_list(build):
     assert build(["support", user_team]).value == ["support", ref("user.team")]
 

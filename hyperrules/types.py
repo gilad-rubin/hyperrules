@@ -1,9 +1,18 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Generic, TypeVar
 
 T = TypeVar("T")
+
+
+def _require_keys(data: Any, keys: tuple[str, ...], kind: str) -> None:
+    if not isinstance(data, Mapping):
+        raise TypeError(f"{kind} must be a dict, got {type(data).__name__}")
+    for key in keys:
+        if key not in data:
+            raise ValueError(f"{kind} is missing a {key!r} key")
 
 
 @dataclass(frozen=True)
@@ -29,6 +38,7 @@ class Leaf:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Leaf:
+        _require_keys(data, ("field", "operator", "value"), "condition node")
         return cls(field=data["field"], operator=data["operator"], value=data["value"])
 
 
@@ -57,8 +67,7 @@ class Group:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Group:
-        if "conditions" not in data:
-            raise ValueError("group node is missing a 'conditions' key")
+        _require_keys(data, ("combinator", "conditions"), "group node")
         children = data["conditions"]
         if not isinstance(children, (list, tuple)):
             raise TypeError(f"group children must be a list, got {type(children).__name__}")
@@ -99,6 +108,7 @@ class Rule(Generic[T]):
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Rule:
+        _require_keys(data, ("when", "then"), "rule")
         return cls(
             when=_node_from_dict(data["when"]),
             then=data["then"],
@@ -107,7 +117,7 @@ class Rule(Generic[T]):
 
 
 def _node_from_dict(data: dict[str, Any]) -> Condition:
-    if "combinator" in data:
+    if isinstance(data, Mapping) and "combinator" in data:
         return Group.from_dict(data)
     return Leaf.from_dict(data)
 

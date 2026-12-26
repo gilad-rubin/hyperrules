@@ -16,6 +16,11 @@ name = "hyperrules"
 version = "0.4.0"
 source = { editable = "." }
 
+[package.optional-dependencies]
+yaml = [
+    { name = "pyyaml" },
+]
+
 [package.dev-dependencies]
 dev = [
     { name = "pytest" },
@@ -24,6 +29,8 @@ dev = [
 ]
 
 [package.metadata]
+requires-dist = [{ name = "pyyaml", marker = "extra == 'yaml'", specifier = ">=6.0" }]
+provides-extras = ["yaml"]
 
 [package.metadata.requires-dev]
 dev = [

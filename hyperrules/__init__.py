@@ -14,7 +14,7 @@ from hyperrules.engine import matches
 from hyperrules.field_spec import DEFAULT_OPERATORS, FieldSpec
 from hyperrules.refs import MISSING, lookup, ref, ref_path
 from hyperrules.ruleset import RuleSet, load_dir
-from hyperrules.schema import Field, Schema
+from hyperrules.schema import Schema
 from hyperrules.types import And, Group, Leaf, Not, Or, Rule
 from hyperrules.validation import validate, validate_rules
 from hyperrules import field
@@ -40,6 +40,5 @@ __all__ = [
     "DEFAULT_OPERATORS",
     "RuleSet",
     "load_dir",
-    "Field",
     "Schema",
 ]
