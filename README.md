@@ -61,10 +61,10 @@ Builders: `eq`, `neq`, `is_in`, `not_in`, `gt`, `lt`, `contains`, `is_true`, `is
 list of values or one reference, and refuse a bare string. A builder refuses an operator its field's type does not
 offer: `team.gt(2)` raises `ValueError`.
 
-`load_rule` and `save_rule` need PyYAML (the `yaml` extra). `save_rule` refuses what the file would change: a payload
-that is not text, or text with blank space around it or carriage returns. A tuple of values comes back as a list, and
-a rule without a name takes its file's. A rule file without a `when` is refused; one that always applies says
-`when: {}`.
+`load_rule` and `save_rule` need PyYAML (the `yaml` extra). `save_rule` takes text payloads and refuses any
+other. Both drop blank lines before the text and blank space after it, and keep the first line's indentation. A tuple
+of values comes back as a list, and a rule without a name takes its file's. A rule file without a `when` is refused;
+one that always applies says `when: {}`.
 
 ## The user's own context — references
 

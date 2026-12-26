@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** a missing policy is refused instead of applying to everyone. `load_dir` raises `FileNotFoundError` for a missing folder (it returned `[]`). `RuleSet`, `load_dir` and `load_rule` refuse a rule whose `when` is missing, `None` or misspelled (it always matched). A rule that always applies says so: `{"combinator": "and", "conditions": []}`, or `when: {}` in a Markdown rule file.
 - **Breaking:** `Schema` takes the field specs of `hyperrules.field`, so `validate(tree, fields=schema.fields)` works. `Field` is removed, with its second operator table and the types `enum`, `multi_enum`, `number` and `string`: use `field.select`, `field.multi_select`, `field.int`/`field.float` and `field.text`, with `description` for the label. `Schema.to_dict()` has no `operators` map; each field lists its own.
 - **Breaking:** a builder raises `ValueError` for an operator its field's type does not offer (`field.text(name="x").gt(3)`), instead of failing at evaluation.
-- **Breaking:** `save_rule` raises for a payload the file would change: `TypeError` when it is not text (a dict became the text `"{'k': 1}"`), `ValueError` for text with blank space around it or carriage returns.
+- **Breaking:** `save_rule` raises `TypeError` for a payload that is not text; a dict became the text `"{'k': 1}"`.
 - `load_dir` reads `*.md` rule files beside `*.json`, so a Markdown file there that is no rule is refused.
 - `RuleSet` takes `Rule` objects beside dicts and hands both back as dicts.
 - `RuleSet` keeps its own copy of the list of rules it is given.
@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `validate` checks a select's value, or a reference to or from it, by the options it declares: number and boolean options were always refused. `True` is not `1`.
+- `load_rule` keeps the indentation of the payload's first line, which turned an indented code block into text.
 - `save_rule` writes a tuple as a list (`load_rule` could not read the file), and a condition on a field named `field` or `combinator` whole.
 - `Leaf.from_dict`, `Group.from_dict` and `Rule.from_dict` raise `ValueError` naming a missing key (it was a bare `KeyError`), and `load_rule` names the file.
 - `is_in(ref(...))` and `not_in(ref(...))` keep the reference; it became the literal word `"ref"`, so an exclusion never excluded.

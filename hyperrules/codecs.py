@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -53,6 +54,11 @@ def _condition_from_dict(data: dict[str, Any]) -> Leaf | Group:
     return condition_from_simple_dict(data)
 
 
+def _normalize_body(text: str) -> str:
+    """``text`` with ``\\n`` line ends, no blank lines before it and no blank space after it."""
+    return re.sub(r"\A\s*\n", "", text.replace("\r\n", "\n").replace("\r", "\n").rstrip())
+
+
 def load_rule(path: str | Path) -> Rule:
     """Load a Rule from a markdown file with YAML frontmatter.
 
@@ -80,15 +86,16 @@ def load_rule(path: str | Path) -> Rule:
         raise type(error)(f"{path}: {error}") from error
     return Rule(
         when=when,
-        then="\n".join(lines[end + 1:]).strip(),
+        then=_normalize_body("\n".join(lines[end + 1:])),
         name=meta.get("name", Path(path).stem),
     )
 
 
 def save_rule(rule: Rule, path: str | Path) -> None:
-    """Save a Rule to a markdown file with YAML frontmatter; ``load_rule`` reads a tuple back as a list.
+    """Save a Rule to a markdown file with YAML frontmatter.
 
-    Raises: ``TypeError`` for a payload that is no text, ``ValueError`` for one the file cannot keep.
+    Tuples are saved as lists, and the payload without blank lines around it.
+    Raises: ``TypeError`` for a payload that is not text.
     """
     try:
         import yaml
@@ -97,10 +104,6 @@ def save_rule(rule: Rule, path: str | Path) -> None:
 
     if not isinstance(rule.then, str):
         raise TypeError(f"{path}: a Markdown rule file holds a text payload, got {type(rule.then).__name__}")
-    if rule.then != rule.then.strip() or "\r" in rule.then:
-        raise ValueError(
-            f"{path}: a Markdown rule file does not keep blank space around the payload or carriage returns; remove them first"
-        )
 
     meta: dict[str, Any] = {}
     if rule.name is not None:
@@ -110,4 +113,4 @@ def save_rule(rule: Rule, path: str | Path) -> None:
     meta["when"] = simple if simple is not None else rule.when.to_dict()
 
     frontmatter = yaml.safe_dump(meta, default_flow_style=False, allow_unicode=True, sort_keys=False)
-    Path(path).write_text(f"---\n{frontmatter}---\n{rule.then}\n", encoding="utf-8")
+    Path(path).write_text(f"---\n{frontmatter}---\n{_normalize_body(rule.then)}\n", encoding="utf-8")
