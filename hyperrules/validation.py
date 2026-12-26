@@ -64,8 +64,28 @@ def _vocabulary(fields: Iterable[Any]) -> dict[str, dict[str, Any]]:
     vocabulary = {}
     for spec in fields:
         data = spec if isinstance(spec, Mapping) else spec.to_dict()
+        if data.get("name") is None:
+            raise ValueError(f"a field needs a name for rules to refer to, got {dict(data)!r}")
         vocabulary[data["name"]] = dict(data)
     return vocabulary
+
+
+def _value_kind(value: Any) -> str:
+    if isinstance(value, bool):
+        return "bool"
+    if isinstance(value, (int, float)):
+        return "number"
+    return "text" if isinstance(value, str) else type(value).__name__
+
+
+def _declares_options(spec: Mapping[str, Any]) -> bool:
+    return spec["type"] in ("select", "multi_select") and spec.get("options") is not None
+
+
+def _kinds(spec: Mapping[str, Any]) -> set[str]:
+    """The kinds of value a field holds: those of its options for a select, else its type's."""
+    options = spec["options"] if _declares_options(spec) else ()
+    return {_value_kind(option) for option in options if option is not None} or {_KINDS[spec["type"]][0]}
 
 
 def _node(tree: Any) -> tuple[str, Any, Any, Any] | None:
@@ -117,11 +137,10 @@ def _check_leaf(field: Any, operator: str, value: Any, vocabulary: dict[str, dic
     offered = list(spec.get("operators") or DEFAULT_OPERATORS[spec["type"]])
     if operator not in offered:
         return [f"{path}: operator {operator!r} does not apply to {field!r} ({spec['type']}); use {', '.join(offered)}"]
-    kind, _ = _KINDS[spec["type"]]
     takes_list = operator in ("in", "not_in")
 
     if ref_path(value) is not None:
-        problem = _check_ref(field, spec, kind, ref_path(value), takes_list, vocabulary, path)
+        problem = _check_ref(field, spec, ref_path(value), takes_list, vocabulary, path)
         return [problem] if problem else []
     if operator == "is":
         return [] if isinstance(value, bool) else [f"{path}: {field!r} {operator} takes true or false, got {value!r}"]
@@ -130,9 +149,9 @@ def _check_leaf(field: Any, operator: str, value: Any, vocabulary: dict[str, dic
     for item in values:
         target = ref_path(item) if takes_list else None
         problem = (
-            _check_ref(field, spec, kind, target, True, vocabulary, path)
+            _check_ref(field, spec, target, True, vocabulary, path)
             if target is not None
-            else _check_value(field, spec, kind, item, path)
+            else _check_value(field, spec, item, path)
         )
         if problem:
             problems.append(problem)
@@ -142,7 +161,6 @@ def _check_leaf(field: Any, operator: str, value: Any, vocabulary: dict[str, dic
 def _check_ref(
     field: str,
     spec: Mapping[str, Any],
-    kind: str,
     target: str,
     takes_list: bool,
     vocabulary: dict[str, dict[str, Any]],
@@ -152,21 +170,20 @@ def _check_ref(
     other = vocabulary.get(target)
     if other is None:
         return f"{path}: {field!r} refers to an unknown field {target!r}"
-    other_kind, other_many = _KINDS.get(other.get("type"), (None, False))
-    if other_kind != kind or (other_many and not takes_list):
+    declared = other.get("type") in _KINDS
+    if not declared or not _kinds(other) & _kinds(spec) or (_KINDS[other["type"]][1] and not takes_list):
         return f"{path}: {field!r} ({spec['type']}) cannot be compared with {target!r} ({other.get('type')})"
     return None
 
 
-def _check_value(field: str, spec: Mapping[str, Any], kind: str, value: Any, path: str) -> str | None:
-    fits = {
-        "text": isinstance(value, str),
-        "bool": isinstance(value, bool),
-        "number": isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value),
-    }[kind]
-    if not fits:
-        return f"{path}: {field!r} ({spec['type']}) cannot take {value!r}"
-    options = spec.get("options")
-    if options is not None and spec["type"] in ("select", "multi_select") and value not in options:
+def _check_value(field: str, spec: Mapping[str, Any], value: Any, path: str) -> str | None:
+    """A select takes its options, where ``True`` is not ``1``; any other field takes its type's kind of value."""
+    if _declares_options(spec):
+        options = spec["options"]
+        if any(option == value and isinstance(option, bool) == isinstance(value, bool) for option in options):
+            return None
         return f"{path}: {value!r} is not one of {field!r}'s options ({', '.join(map(str, options))})"
+    kind = _value_kind(value)
+    if kind != _KINDS[spec["type"]][0] or (kind == "number" and not math.isfinite(value)):
+        return f"{path}: {field!r} ({spec['type']}) cannot take {value!r}"
     return None

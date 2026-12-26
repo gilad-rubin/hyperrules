@@ -4,6 +4,7 @@ Tiny, zero-dependency predicate->payload rule engine. Python 3.11 or newer.
 
 ```sh
 uv add git+https://github.com/gilad-rubin/hyperrules
+uv add "hyperrules[yaml] @ git+https://github.com/gilad-rubin/hyperrules"   # with Markdown rule files
 ```
 
 A **rule** is a plain dict with a `when` key holding a nestable boolean condition
@@ -20,10 +21,14 @@ tree = {"combinator": "and", "conditions": [
 ]}
 matches(tree, {"doc_category": ["release_note"]})   # -> True
 
-rules = RuleSet.load_dir("rules")                    # reads *.json
+rules = RuleSet.load_dir("rules")                    # reads *.json and *.md, by file name
 text = rules.concat({"doc_category": ["release_note"]}, key="text")
 rules.first({"doc_category": ["release_note"]})     # the first matching rule, or None
 ```
+
+`RuleSet` takes rule dicts and `Rule` objects (below) alike and hands back dicts. A Markdown rule file or a `Rule`
+gives its payload under `then`; a JSON file keeps the keys it has. Every `.md` file in the folder is a rule: one
+without a condition, such as a readme, is refused.
 
 A missing policy is an error, never an open door: `load_dir` raises when the folder does not exist, and `RuleSet`
 and `load_dir` refuse a rule whose `when` is missing, `None` or misspelled, naming the file or its place. A rule that
@@ -53,10 +58,13 @@ load_rule("brief.md").then                             # "Answer briefly."
 ```
 
 Builders: `eq`, `neq`, `is_in`, `not_in`, `gt`, `lt`, `contains`, `is_true`, `is_false`. `is_in` and `not_in` take a
-list of values or one reference, and refuse a bare string.
+list of values or one reference, and refuse a bare string. A builder refuses an operator its field's type does not
+offer: `team.gt(2)` raises `ValueError`.
 
-`load_rule` and `save_rule` need PyYAML (`uv add pyyaml`) and take text payloads. A rule file without a `when` is
-refused; one that always applies says `when: {}`.
+`load_rule` and `save_rule` need PyYAML (the `yaml` extra). `save_rule` refuses what the file would change: a payload
+that is not text, or text with blank space around it or carriage returns. A tuple of values comes back as a list, and
+a rule without a name takes its file's. A rule file without a `when` is refused; one that always applies says
+`when: {}`.
 
 ## The user's own context — references
 
@@ -100,7 +108,7 @@ context lacks it.
 Given the fields a rule may name (field specs from `hyperrules.field` or `hypster.field`, or their `to_dict()` form;
 dotted names declare the context a reference reads), `validate` and `validate_rules` name every problem by its place:
 an unknown field or reference, an operator the field's type does not offer, a value or reference of the wrong type, a
-value outside a select's options. A host refuses the rule set when the list is not empty; a condition is never dropped.
+value outside a select's options. Options may be text, numbers or booleans, and `True` is not `1`. A host refuses the rule set when the list is not empty; a condition is never dropped.
 
 ```python
 from hyperrules import validate, validate_rules
@@ -112,24 +120,26 @@ validate_rules([own.then("show")], fields=[region, user_region])   # [] (valid):
 
 Without `fields`, only the tree's shape (operators, combinators, keys) is checked.
 
-## Talking to the UI — declare a field schema
+## Talking to the UI: declare a field schema
 
-The "talk to it" surface (the analog of hypster's `explore`): declare your closed
-field vocabulary once, and `Schema.to_dict()` is the JSON a condition-builder UI
-(not part of this package) renders an editor from. The package owns the
-field-type → operators map, so hosts don't re-derive it.
+The "talk to it" surface (the analog of hypster's `explore`): declare your closed field vocabulary once, as the same
+`field.*` specs. `schema.fields` is what `validate` checks rules against, and `Schema.to_dict()` is the JSON a
+condition-builder UI (not part of this package) renders an editor from. Each field lists the operators it offers, so
+hosts don't re-derive them.
 
 ```python
-from hyperrules import Field, Schema
+from hyperrules import Schema, field, validate
 
 schema = Schema([
-    Field("doc_category", "Document category", "multi_enum", options=["release_note", "catalog"]),
-    Field("document_team", "Document team", "enum", options=["support", "billing"]),
-    Field("vision_page_presence", "Has diagram page", "bool"),
+    field.multi_select(["release_note", "catalog"], name="doc_category", description="Document category"),
+    field.select(["support", "billing"], name="document_team", description="Document team"),
+    field.bool(name="vision_page_presence", description="Has diagram page"),
 ])
 schema.to_dict()
-# {"fields": [...], "operators": {"multi_enum": ["in"], "enum": ["=", "!="], "bool": ["is"], ...}}
+# {"fields": [{"type": "multi_select", "name": "doc_category", "description": "Document category",
+#              "options": ["release_note", "catalog"], "operators": ["in", "not_in"]}, ...]}
+validate(tree, fields=schema.fields)   # [] (valid)
 ```
 
-Field types: `enum`, `multi_enum`, `bool`, `number`, `string`. A `Field` describes the editor only: `validate(fields=...)`
-takes the field specs of `hyperrules.field`, whose types are named differently (`select`, `multi_select`, ...).
+Field types: `select`, `multi_select`, `bool`, `multi_bool`, `int`, `multi_int`, `float`, `multi_float`, `text`,
+`multi_text`.

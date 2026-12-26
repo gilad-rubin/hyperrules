@@ -31,10 +31,10 @@ class FieldSpec:
     operators: tuple[str, ...] = ()
 
     def eq(self, value: Any) -> Leaf:
-        return Leaf(self._require_name(), "=", _operand(value))
+        return self._leaf("=", _operand(value))
 
     def neq(self, value: Any) -> Leaf:
-        return Leaf(self._require_name(), "!=", _operand(value))
+        return self._leaf("!=", _operand(value))
 
     def is_in(self, values: Iterable[Any] | Mapping[str, str] | FieldSpec) -> Leaf:
         return self._list_leaf("in", values)
@@ -43,19 +43,19 @@ class FieldSpec:
         return self._list_leaf("not_in", values)
 
     def is_true(self) -> Leaf:
-        return Leaf(self._require_name(), "is", True)
+        return self._leaf("is", True)
 
     def is_false(self) -> Leaf:
-        return Leaf(self._require_name(), "is", False)
+        return self._leaf("is", False)
 
     def gt(self, value: Any) -> Leaf:
-        return Leaf(self._require_name(), ">", _operand(value))
+        return self._leaf(">", _operand(value))
 
     def lt(self, value: Any) -> Leaf:
-        return Leaf(self._require_name(), "<", _operand(value))
+        return self._leaf("<", _operand(value))
 
     def contains(self, value: Any) -> Leaf:
-        return Leaf(self._require_name(), "contains", _operand(value))
+        return self._leaf("contains", _operand(value))
 
     def to_dict(self) -> dict[str, Any]:
         result: dict[str, Any] = {"type": self.type}
@@ -75,10 +75,17 @@ class FieldSpec:
         name = self._require_name()
         operand = _operand(values)
         if ref_path(operand) is not None:
-            return Leaf(name, operator, operand)
+            return self._leaf(operator, operand)
         if isinstance(values, (str, bytes, Mapping)) or not isinstance(values, Iterable):
             raise TypeError(f"{name!r} {operator} takes a list of values or a reference, got {values!r}")
-        return Leaf(name, operator, [_operand(value) for value in values])
+        return self._leaf(operator, [_operand(value) for value in values])
+
+    def _leaf(self, operator: str, value: Any) -> Leaf:
+        """A leaf on this field; a spec that declares no operators takes any, as in hypster."""
+        name = self._require_name()
+        if self.operators and operator not in self.operators:
+            raise ValueError(f"operator {operator!r} does not apply to {name!r} ({self.type}); use {', '.join(self.operators)}")
+        return Leaf(name, operator, value)
 
     def _require_name(self) -> str:
         if self.name is None:
