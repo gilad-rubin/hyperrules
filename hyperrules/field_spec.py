@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from hyperrules.refs import ref
+from hyperrules.refs import ref, ref_path
 from hyperrules.types import Leaf
 
 DEFAULT_OPERATORS: dict[str, list[str]] = {
@@ -35,11 +36,11 @@ class FieldSpec:
     def neq(self, value: Any) -> Leaf:
         return Leaf(self._require_name(), "!=", _operand(value))
 
-    def is_in(self, values: list | tuple | FieldSpec) -> Leaf:
-        return Leaf(self._require_name(), "in", _operands(values))
+    def is_in(self, values: Iterable[Any] | Mapping[str, str] | FieldSpec) -> Leaf:
+        return self._list_leaf("in", values)
 
-    def not_in(self, values: list | tuple | FieldSpec) -> Leaf:
-        return Leaf(self._require_name(), "not_in", _operands(values))
+    def not_in(self, values: Iterable[Any] | Mapping[str, str] | FieldSpec) -> Leaf:
+        return self._list_leaf("not_in", values)
 
     def is_true(self) -> Leaf:
         return Leaf(self._require_name(), "is", True)
@@ -69,6 +70,16 @@ class FieldSpec:
         result["operators"] = list(self.operators)
         return result
 
+    def _list_leaf(self, operator: str, values: Any) -> Leaf:
+        """A list of values, or one reference to a value or a list; a bare string is refused, never split."""
+        name = self._require_name()
+        operand = _operand(values)
+        if ref_path(operand) is not None:
+            return Leaf(name, operator, operand)
+        if isinstance(values, (str, bytes, Mapping)) or not isinstance(values, Iterable):
+            raise TypeError(f"{name!r} {operator} takes a list of values or a reference, got {values!r}")
+        return Leaf(name, operator, [_operand(value) for value in values])
+
     def _require_name(self) -> str:
         if self.name is None:
             raise ValueError("FieldSpec must have a name to build conditions")
@@ -76,13 +87,12 @@ class FieldSpec:
 
 
 def _operand(value: Any) -> Any:
-    """A field spec given as a value is a reference to that field (``region.eq(user_region)``)."""
-    return ref(value._require_name()) if isinstance(value, FieldSpec) else value
-
-
-def _operands(values: Any) -> Any:
-    """A list of values, each field spec in it a reference (``region.is_in(["Global", user_region])``)."""
-    return _operand(values) if isinstance(values, FieldSpec) else [_operand(value) for value in values]
+    """A field spec given as a value, or inside a list of values, is a reference to that field."""
+    if isinstance(value, FieldSpec):
+        return ref(value._require_name())
+    if isinstance(value, (list, tuple)) and any(isinstance(item, FieldSpec) for item in value):
+        return [_operand(item) for item in value]
+    return value
 
 
 def _make_spec(type_name: str, *, name: str | None, description: str | None, options: tuple | None = None, multiline: bool = False) -> FieldSpec:

@@ -59,9 +59,12 @@ class Group:
     def from_dict(cls, data: dict[str, Any]) -> Group:
         if "conditions" not in data:
             raise ValueError("group node is missing a 'conditions' key")
+        children = data["conditions"]
+        if not isinstance(children, (list, tuple)):
+            raise TypeError(f"group children must be a list, got {type(children).__name__}")
         return cls(
             combinator=data["combinator"],
-            conditions=tuple(_node_from_dict(c) for c in data["conditions"]),
+            conditions=tuple(_node_from_dict(c) for c in children),
         )
 
 

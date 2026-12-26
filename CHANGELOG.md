@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **Breaking:** a missing policy is refused instead of applying to everyone. `load_dir` raises `FileNotFoundError` for a missing folder (it returned `[]`). `RuleSet`, `load_dir` and `load_rule` refuse a rule whose `when` is missing, `None` or misspelled (it always matched). A rule that always applies says so: `{"combinator": "and", "conditions": []}`, or `when: {}` in a Markdown rule file.
+- `RuleSet` keeps its own copy of the list of rules it is given.
+- `is_in` and `not_in` raise `TypeError` for a bare string or any other value that is neither a list nor a reference (`"North"` was split into letters).
+
+### Fixed
+
+- `is_in(ref(...))` and `not_in(ref(...))` keep the reference; it became the literal word `"ref"`, so an exclusion never excluded.
+- A field spec inside a list given to `eq`, `neq` or `contains` is a reference to that field, as it is for `is_in`.
+- `Group.from_dict` refuses `conditions` that are not a list; an empty mapping became a group that always matches.
+- `load_rule` ends the frontmatter at a line that is exactly `---`; a `---` inside a value cut the conditions after it.
+
 ## [0.4.0] - 2026-11-09
 
 ### Added
