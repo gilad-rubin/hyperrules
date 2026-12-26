@@ -1,6 +1,6 @@
 import pytest
 
-from hyperrules import field, FieldSpec, Leaf
+from hyperrules import Leaf, field
 
 
 def test_select_creates_field_spec():
