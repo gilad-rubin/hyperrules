@@ -2,9 +2,23 @@
 
 Tiny, zero-dependency predicate->payload rule engine. Python 3.11 or newer.
 
+Start a project with `uv` (in a project you already have, run only `uv add`):
+
 ```sh
-uv add git+https://github.com/gilad-rubin/hyperrules
-uv add "hyperrules[yaml] @ git+https://github.com/gilad-rubin/hyperrules"   # with Markdown rule files
+uv init --python 3.13 hyperrules-demo && cd hyperrules-demo
+uv add git+https://github.com/gilad-rubin/hyperrules.git
+```
+
+Or use `pip`, in a virtual environment:
+
+```sh
+pip install "git+https://github.com/gilad-rubin/hyperrules.git"
+```
+
+To load Markdown rule files, add the `yaml` extra:
+
+```sh
+uv add "hyperrules[yaml] @ git+https://github.com/gilad-rubin/hyperrules.git"
 ```
 
 A **rule** is a plain dict with a `when` key holding a nestable boolean condition
@@ -14,7 +28,8 @@ tree, plus opaque payload keys (`text`, `then`/`else`, …) the engine never rea
 - **group** — `{"combinator": "and" | "or" | "not", "conditions": [ ...nodes... ]}`
 
 The engine checks a rule's `when` against a **context**, a dict of field values. This example checks one condition,
-then collects the text of every rule that matches:
+then collects the text of every rule that matches. Save it as `quickstart.py` and run it with
+`uv run python quickstart.py`, or `python quickstart.py` if you used `pip`:
 
 ```python
 from hyperrules import RuleSet, matches
@@ -41,6 +56,11 @@ None
 
 `concat` joins the `text` of every matching rule, with a blank line between them. `first` returns the first matching
 rule, or `None` when no rule matches, as for the invoice here.
+
+## Next
+
+- Keep rules in files: [Loading rules from a folder](#loading-rules-from-a-folder).
+- See what a condition can say: [Operators and missing values](#operators-and-missing-values), then the Python API in [Building rules in Python](#building-rules-in-python).
 
 ## Loading rules from a folder
 
